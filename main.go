@@ -2,9 +2,7 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"net"
-	"os"
 )
 
 func main() {
@@ -24,22 +22,18 @@ func main() {
 
 	defer conn.Close()
 
-	talk(conn, err)
+	talk(conn)
 }
 
-func talk(conn net.Conn, err error) {
+func talk(conn net.Conn) {
 	for {
-		buf := make([]byte, 1024)
-
-		// read messages from the client
-		_, err = conn.Read(buf)
+		resp := NewResp(conn)
+		value, err := resp.Read()
 		if err != nil {
-			if err == io.EOF {
-				break
-			}
-			fmt.Println("err reading from client", err.Error())
-			os.Exit(1)
+			fmt.Println(err)
+			return
 		}
+		fmt.Println(value)
 
 		// ignore the request and just send pong
 		conn.Write([]byte("+PONG\r\n"))
