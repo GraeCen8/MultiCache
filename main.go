@@ -35,8 +35,8 @@ func talk(conn net.Conn) {
 		}
 		fmt.Println(value)
 
-		// ignore the request and just send pong
-		conn.Write([]byte("+PONG\r\n"))
-
+		_ = value
+		writer := NewWriter(conn)
+		writer.Write(Value{typ: "string", str: "OK"})
 	}
 }
