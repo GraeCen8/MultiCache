@@ -121,3 +121,85 @@ func (r *Resp) readBulk() (Value, error) {
 
 	return v, nil
 }
+
+// writing RESP
+
+func (v Value) Marshal() []byte {
+	switch v.typ {
+	case "array":
+		return v.marshelArray()
+	case "bulk":
+		return v.marshelBulk()
+	case "string":
+		return v.marshelString()
+	case "null":
+		return v.marshelNull()
+	case "error":
+		return v.marshelError()
+	default:
+		return []byte{}
+	}
+}
+
+func (v Value) marshelString() []byte {
+	var bytes []byte
+	bytes = append(bytes, STRING)
+	bytes = append(bytes, []byte(v.str)...)
+	bytes = append(bytes, '\r', '\n')
+	return bytes
+}
+
+func (v Value) marshelBulk() []byte {
+	var bytes []byte
+	bytes = append(bytes, BULK)
+	bytes = append(bytes, strconv.Itoa(len(v.bulk))...)
+	bytes = append(bytes, '\r', '\n')
+	bytes = append(bytes, v.bulk...)
+	bytes = append(bytes, '\r', '\n')
+	return bytes
+}
+
+func (v Value) marshelArray() []byte {
+	length := len(v.array)
+	var bytes []byte
+	bytes = append(bytes, ARRAY)
+	bytes = append(bytes, strconv.Itoa(length)...)
+	bytes = append(bytes, '\r', '\n')
+
+	for i := 0; i < len(v.array); i++ {
+		bytes = append(bytes, v.array[i].Marshal()...)
+	}
+	return bytes
+}
+
+func (v Value) marshelNull() []byte {
+	return []byte("$-1\r\n")
+}
+
+func (v Value) marshelError() []byte {
+	var bytes []byte
+	bytes = append(bytes, ERROR)
+	bytes = append(bytes, v.str...)
+	bytes = append(bytes, '\r', '\n')
+	return bytes
+}
+
+// make the writer and methods for it
+
+type Writer struct {
+	writer io.Writer
+}
+
+func (w *Writer) Write(v Value) error {
+	bytes := v.Marshal()
+
+	_, err := w.writer.Write(bytes)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func NewWriter(w io.Writer) *Writer {
+	return &Writer{writer: w}
+}
