@@ -9,24 +9,26 @@ var (
 	SETsMu = sync.RWMutex{}
 )
 
-var handler = map[string]func(args) string{
-	"GET":    get,
-	"POST":   post,
-	"DELETE": delete,
-	"PUT":    put,
-	"PING":   ping,
+var Handlers = map[string]func([]Value) Value{
+	"GET":     get,
+	"SET":     set,
+	"DELETE":  Delete,
+	"PING":    ping,
+	"HSET":    hset,
+	"HGET":    hget,
+	"HGETALL": hgetall,
 }
 
-func ping(args []Value) string {
+func ping(args []Value) Value {
 	if len(args) == 0 {
-		return Value{"string", "pong"}
+		return Value{typ: "string", str: "pong"}
 	}
-	return Value{"string", args[0].bulk}
+	return Value{typ: "string", str: args[0].bulk}
 }
 
 func set(args []Value) Value {
 	if len(args) != 2 {
-		return Value{"error", "ERR wrong number of arguments for 'set' command"}
+		return Value{typ: "error", str: "ERR wrong number of arguments for 'set' command"}
 	}
 
 	key := args[0].bulk
@@ -36,12 +38,12 @@ func set(args []Value) Value {
 	SETs[key] = value
 	SETsMu.Unlock()
 
-	return Value{"string", "OK"}
+	return Value{typ: "string", str: "OK"}
 }
 
 func get(args []Value) Value {
 	if len(args) != 1 {
-		return Value{"error", "ERR wrong number of arguments for 'get' command"}
+		return Value{typ: "error", str: "ERR wrong number of arguments for 'get' command"}
 	}
 
 	key := args[0].bulk
@@ -51,8 +53,89 @@ func get(args []Value) Value {
 	SETsMu.RUnlock()
 
 	if !ok {
-		return Value{"null"}
+		return Value{typ: "null"}
 	}
 
-	return Value{"string", value}
+	return Value{typ: "bulk", bulk: value}
+}
+
+var (
+	HSETs   = map[string]map[string]string{}
+	HSETsMu = sync.RWMutex{}
+)
+
+func hset(args []Value) Value {
+	if len(args) != 3 {
+		return Value{typ: "error", str: "ERR wrong number of arguments for 'hset' command"}
+	}
+
+	hash := args[0].bulk
+	key := args[1].bulk
+	value := args[2].bulk
+
+	HSETsMu.Lock()
+	if _, ok := HSETs[hash]; !ok {
+		HSETs[hash] = map[string]string{}
+	}
+	HSETs[hash][key] = value
+	HSETsMu.Unlock()
+
+	return Value{typ: "string", str: "OK"}
+}
+
+func hget(args []Value) Value {
+	if len(args) != 2 {
+		return Value{typ: "error", str: "ERR wrong number of arguments for 'hget' command"}
+	}
+
+	hash := args[0].bulk
+	key := args[1].bulk
+
+	HSETsMu.RLock()
+	value, ok := HSETs[hash][key]
+	HSETsMu.RUnlock()
+
+	if !ok {
+		return Value{typ: "null"}
+	}
+
+	return Value{typ: "bulk", bulk: value}
+}
+
+func hgetall(args []Value) Value {
+	if len(args) != 1 {
+		return Value{typ: "error", str: "ERR wrong number of arguments for 'hgetall' command"}
+	}
+
+	hash := args[0].bulk
+
+	HSETsMu.RLock()
+	values, ok := HSETs[hash]
+	HSETsMu.RUnlock()
+
+	if !ok {
+		return Value{typ: "null"}
+	}
+
+	var array []Value
+	for k, v := range values {
+		array = append(array, Value{typ: "bulk", bulk: k})
+		array = append(array, Value{typ: "bulk", bulk: v})
+	}
+
+	return Value{typ: "array", array: array}
+}
+
+func Delete(args []Value) Value {
+	if len(args) != 1 {
+		return Value{typ: "error", str: "ERR wrong number of arguments for 'delete' command"}
+	}
+
+	key := args[0].bulk
+
+	SETsMu.Lock()
+	delete(SETs, key)
+	SETsMu.Unlock()
+
+	return Value{typ: "string", str: "OK"}
 }
