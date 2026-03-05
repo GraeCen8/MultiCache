@@ -14,19 +14,41 @@ func main() {
 		return
 	}
 
+	aof, err := NewAof("aof.dat")
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer aof.Close()
+
+	err = aof.Read(func(value Value) {
+		command := strings.ToUpper(value.array[0].bulk)
+		args := value.array[1:]
+
+		handler, ok := Handlers[command]
+		if !ok {
+			fmt.Println("Invalid command: ", command)
+			return
+		}
+		handler(args)
+	})
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+
 	// Listen for incoming connections.
 	conn, err := l.Accept()
 	if err != nil {
 		fmt.Println(err)
 		return
 	}
-
 	defer conn.Close()
 
-	talk(conn)
+	talk(conn, aof)
 }
 
-func talk(conn net.Conn) {
+func talk(conn net.Conn, aof *Aof) {
 	for {
 		resp := NewResp(conn)
 		value, err := resp.Read()
@@ -55,6 +77,9 @@ func talk(conn net.Conn) {
 			fmt.Println("Invalid command: ", command)
 			writer.Write(Value{typ: "string", str: ""})
 			continue
+		}
+		if command == "SET" || command == "HSET" || command == "DELETE" {
+			aof.Write(value)
 		}
 
 		result := handler(args)
